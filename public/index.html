@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Encontre sua UBS — SUS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+  <style>
+    :root {
+      --bg: #f5f6fa;
+      --bg-card: #ffffff;
+      --border: #e8ecf1;
+      --border-light: #f0f2f5;
+      --text-primary: #1a1d26;
+      --text-secondary: #6b7280;
+      --text-muted: #9ca3af;
+      --accent: #e8734a;
+      --accent-hover: #d4623c;
+      --accent-light: #fef0eb;
+      --blue: #4a90d9;
+      --blue-light: #eef4fc;
+      --green: #34b77c;
+      --green-light: #edfaf3;
+      --purple: #8b6cc7;
+      --purple-light: #f3effa;
+      --cyan: #2db4c7;
+      --cyan-light: #ebf8fa;
+      --red: #e05c5c;
+      --red-light: #fdeaea;
+      --radius: 16px;
+      --radius-sm: 10px;
+      --shadow-sm: 0 1px 3px rgba(0,0,0,0.04), 0 1px 2px rgba(0,0,0,0.03);
+      --shadow: 0 4px 16px rgba(0,0,0,0.06);
+      --shadow-lg: 0 8px 30px rgba(0,0,0,0.08);
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--bg);
+      color: var(--text-primary);
+      min-height: 100vh;
+    }
+
+    /* Loading */
+    .loading-overlay {
+      position: fixed; inset: 0;
+      background: var(--bg);
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      z-index: 10000;
+      transition: opacity 0.5s;
+    }
+    .loading-overlay.hidden { opacity: 0; pointer-events: none; }
+    .loading-spinner {
+      width: 44px; height: 44px;
+      border: 3px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    .loading-text { margin-top: 16px; color: var(--text-secondary); font-size: 14px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Header */
+    header {
+      background: var(--bg-card);
+      border-bottom: 1px solid var(--border);
+      padding: 20px 32px;
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 16px;
+    }
+    .header-left { display: flex; align-items: center; gap: 14px; }
+    .header-icon {
+      width: 44px; height: 44px;
+      background: var(--accent-light);
+      border-radius: var(--radius-sm);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .header-icon svg { width: 24px; height: 24px; }
+    header h1 { font-size: 20px; font-weight: 700; color: var(--text-primary); }
+    header .subtitle { font-size: 13px; color: var(--text-secondary); margin-top: 1px; }
+    .header-badge {
+      background: var(--accent);
+      color: white;
+      padding: 6px 16px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .container { max-width: 1400px; margin: 0 auto; padding: 24px; }
+
+    /* Search/Filter bar */
+    .search-section {
+      background: var(--bg-card);
+      border-radius: var(--radius);
+      padding: 20px 24px;
+      margin-bottom: 20px;
+      box-shadow: var(--shadow-sm);
+      border: 1px solid var(--border);
+    }
+    .search-row {
+      display: flex; gap: 12px;
+      flex-wrap: wrap; align-items: stretch;
+    }
+    .input-group {
+      flex: 1; min-width: 200px;
+      position: relative;
+    }
+    .input-group.small { flex: 0 0 180px; min-width: 150px; }
+    .input-group label {
+      display: block;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+    .input-group select,
+    .input-group input {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text-primary);
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .input-group select:focus,
+    .input-group input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-light);
+    }
+    .input-group select { cursor: pointer; }
+
+    .btn-reset {
+      align-self: flex-end;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      padding: 10px 20px;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.2s;
+      white-space: nowrap;
+      height: 40px;
+    }
+    .btn-reset:hover {
+      background: var(--border-light);
+      color: var(--text-primary);
+    }
+
+    /* Map */
+    .map-card {
+      background: var(--bg-card);
+      border-radius: var(--radius);
+      overflow: hidden;
+      margin-bottom: 20px;
+      box-shadow: var(--shadow-sm);
+      border: 1px solid var(--border);
+    }
+    .map-header {
+      padding: 18px 24px;
+      border-bottom: 1px solid var(--border-light);
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 12px;
+    }
+    .map-header h3 {
+      font-size: 15px; font-weight: 600; color: var(--text-primary);
+      display: flex; align-items: center; gap: 8px;
+    }
+    .map-header h3 .icon-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--accent);
+    }
+    .map-header-right {
+      display: flex; align-items: center; gap: 14px;
+    }
+    .map-header-right .map-count { font-size: 12px; color: var(--text-muted); }
+    .cep-box {
+      display: flex; align-items: center; gap: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 6px 12px;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .cep-box:focus-within {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-light);
+    }
+    .cep-box svg { width: 16px; height: 16px; color: var(--text-muted); flex-shrink: 0; }
+    .cep-box input {
+      border: none; background: none; outline: none;
+      font-size: 13px; font-family: inherit;
+      color: var(--text-primary);
+      width: 100px;
+    }
+    .cep-box input::placeholder { color: var(--text-muted); }
+    .cep-box .cep-status-inline {
+      font-size: 11px; font-weight: 500;
+      color: var(--green);
+      white-space: nowrap;
+      max-width: 200px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .cep-box .cep-status-inline.error { color: var(--red); }
+    .cep-box .cep-status-inline.loading { color: var(--text-muted); }
+    .user-location-marker { background: none !important; border: none !important; }
+    .user-pin {
+      width: 20px; height: 20px;
+      filter: drop-shadow(0 1px 3px rgba(0,0,0,0.3));
+      animation: pulse-pin 2s ease-in-out infinite;
+    }
+    @keyframes pulse-pin {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.3); }
+    }
+    #map { height: 550px; }
+
+    /* KPI Cards */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    .kpi-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow-sm);
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .kpi-card:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+    .kpi-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+    .kpi-icon {
+      width: 42px; height: 42px;
+      border-radius: var(--radius-sm);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px;
+    }
+    .kpi-icon.orange { background: var(--accent-light); color: var(--accent); }
+    .kpi-icon.blue { background: var(--blue-light); color: var(--blue); }
+    .kpi-icon.green { background: var(--green-light); color: var(--green); }
+    .kpi-icon.purple { background: var(--purple-light); color: var(--purple); }
+    .kpi-icon.cyan { background: var(--cyan-light); color: var(--cyan); }
+    .kpi-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+      font-weight: 500;
+    }
+    .kpi-value {
+      font-size: 26px;
+      font-weight: 700;
+      color: var(--text-primary);
+      letter-spacing: -0.5px;
+    }
+    .kpi-sub {
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+    .kpi-badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 12px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .kpi-badge.green { background: var(--green-light); color: var(--green); }
+
+    /* Table */
+    .table-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      box-shadow: var(--shadow-sm);
+    }
+    .table-header {
+      padding: 18px 24px;
+      border-bottom: 1px solid var(--border-light);
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 12px;
+    }
+    .table-header h3 {
+      font-size: 15px; font-weight: 600;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .table-count {
+      font-size: 12px;
+      color: var(--text-muted);
+      background: var(--bg);
+      padding: 4px 12px;
+      border-radius: 12px;
+    }
+    .table-scroll { max-height: 480px; overflow-y: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    thead { position: sticky; top: 0; z-index: 2; }
+    th {
+      background: var(--bg);
+      padding: 11px 16px;
+      text-align: left;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--text-muted);
+      font-weight: 600;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      user-select: none;
+      white-space: nowrap;
+    }
+    th:hover { color: var(--text-secondary); }
+    td {
+      padding: 11px 16px;
+      font-size: 13px;
+      border-bottom: 1px solid var(--border-light);
+      color: var(--text-secondary);
+    }
+    tr:hover td { background: #fafbfd; }
+    .td-name { color: var(--text-primary); font-weight: 500; max-width: 320px; }
+    .td-uf {
+      display: inline-block;
+      background: var(--accent-light);
+      color: var(--accent);
+      padding: 2px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .region-tag {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .region-norte { background: var(--green-light); color: var(--green); }
+    .region-nordeste { background: var(--accent-light); color: var(--accent); }
+    .region-sudeste { background: var(--blue-light); color: var(--blue); }
+    .region-sul { background: var(--purple-light); color: var(--purple); }
+    .region-centro-oeste { background: var(--cyan-light); color: var(--cyan); }
+
+    .pagination {
+      padding: 14px 24px;
+      display: flex; justify-content: space-between; align-items: center;
+      border-top: 1px solid var(--border-light);
+    }
+    .pagination button {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      padding: 8px 18px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13px;
+      font-family: inherit;
+      transition: all 0.2s;
+    }
+    .pagination button:hover:not(:disabled) {
+      background: var(--accent-light);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .pagination button:disabled { opacity: 0.4; cursor: not-allowed; }
+    .pagination span { font-size: 13px; color: var(--text-muted); }
+
+    /* Leaflet light overrides */
+    .leaflet-popup-content-wrapper {
+      background: var(--bg-card);
+      color: var(--text-primary);
+      border-radius: var(--radius-sm);
+      box-shadow: var(--shadow-lg);
+      border: 1px solid var(--border);
+    }
+    .leaflet-popup-tip { background: var(--bg-card); }
+    .leaflet-popup-content { margin: 14px 18px; font-size: 13px; line-height: 1.6; }
+    .leaflet-popup-content strong { color: var(--accent); }
+
+    .marker-cluster-small { background-color: rgba(232,115,74,0.25); }
+    .marker-cluster-small div { background-color: rgba(232,115,74,0.75); }
+    .marker-cluster-medium { background-color: rgba(74,144,217,0.25); }
+    .marker-cluster-medium div { background-color: rgba(74,144,217,0.75); }
+    .marker-cluster-large { background-color: rgba(224,92,92,0.25); }
+    .marker-cluster-large div { background-color: rgba(224,92,92,0.75); }
+    .marker-cluster div {
+      width: 34px; height: 34px;
+      margin-left: 3px; margin-top: 3px;
+      text-align: center;
+      border-radius: 50%;
+      font: 12px 'Inter', sans-serif;
+      color: white;
+      font-weight: 700;
+      line-height: 34px;
+    }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+
+    footer {
+      text-align: center;
+      padding: 28px 24px;
+      color: var(--text-muted);
+      font-size: 12px;
+      margin-top: 12px;
+    }
+
+    @media (max-width: 768px) {
+      header { padding: 16px 20px; }
+      .container { padding: 16px; }
+      .input-group.small { flex: 1 1 100%; }
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+      #map { height: 400px; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="loading-overlay" id="loading">
+  <div class="loading-spinner"></div>
+  <div class="loading-text">Carregando unidades de saúde...</div>
+</div>
+
+<header>
+  <div class="header-left">
+    <div class="header-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--accent);">
+        <path d="M12 2L12 22"/><path d="M5 9L19 9"/><path d="M5 15L19 15"/>
+        <rect x="7" y="5" width="10" height="14" rx="2" fill="none"/>
+      </svg>
+    </div>
+    <div>
+      <h1>Encontre sua UBS</h1>
+      <div class="subtitle">Sistema Único de Saúde (SUS)</div>
+    </div>
+  </div>
+  <div class="header-badge" id="totalBadge">Carregando...</div>
+</header>
+
+<div class="container">
+
+  <!-- Map (top) -->
+  <div class="map-card">
+    <div class="map-header">
+      <h3><span class="icon-dot"></span> Mapa de Unidades</h3>
+      <div class="map-header-right">
+        <div class="cep-box">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0116 0z"/><circle cx="12" cy="10" r="3"/></svg>
+          <input type="text" id="cepInput" placeholder="Buscar CEP..." maxlength="9">
+          <span class="cep-status-inline" id="cepStatus"></span>
+        </div>
+        <span class="map-count" id="mapCount">-- unidades no mapa</span>
+      </div>
+    </div>
+    <div id="map"></div>
+  </div>
+
+  <!-- Search & Filters -->
+  <div class="search-section">
+    <div class="search-row">
+      <div class="input-group">
+        <label>Buscar UBS</label>
+        <input type="text" id="searchInput" placeholder="Nome, bairro ou endereço...">
+      </div>
+      <div class="input-group small">
+        <label>Região</label>
+        <select id="filterRegion">
+          <option value="">Todas</option>
+          <option value="Norte">Norte</option>
+          <option value="Nordeste">Nordeste</option>
+          <option value="Sudeste">Sudeste</option>
+          <option value="Sul">Sul</option>
+          <option value="Centro-Oeste">Centro-Oeste</option>
+        </select>
+      </div>
+      <div class="input-group small">
+        <label>Estado</label>
+        <select id="filterUF">
+          <option value="">Todos</option>
+        </select>
+      </div>
+      <button class="btn-reset" id="btnReset">Limpar</button>
+    </div>
+  </div>
+
+  <!-- KPIs -->
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-top">
+        <div class="kpi-icon orange">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M9 8h1"/><path d="M9 12h1"/><path d="M9 16h1"/><path d="M14 8h1"/><path d="M14 12h1"/><path d="M14 16h1"/><path d="M5 21V5a2 2 0 012-2h10a2 2 0 012 2v16"/></svg>
+        </div>
+        <span class="kpi-badge green" id="kpiBadge">Ativo</span>
+      </div>
+      <div class="kpi-label">Total de UBS</div>
+      <div class="kpi-value" id="kpiTotal">--</div>
+      <div class="kpi-sub">unidades cadastradas</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-top">
+        <div class="kpi-icon blue">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0116 0z"/><circle cx="12" cy="10" r="3"/></svg>
+        </div>
+      </div>
+      <div class="kpi-label">Estados</div>
+      <div class="kpi-value" id="kpiEstados">--</div>
+      <div class="kpi-sub">estados com UBS</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-top">
+        <div class="kpi-icon green">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+        </div>
+      </div>
+      <div class="kpi-label">Municípios</div>
+      <div class="kpi-value" id="kpiMunicipios">--</div>
+      <div class="kpi-sub">municípios atendidos</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-top">
+        <div class="kpi-icon purple">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+        </div>
+      </div>
+      <div class="kpi-label">Maior Concentração</div>
+      <div class="kpi-value" id="kpiTopEstado">--</div>
+      <div class="kpi-sub" id="kpiTopEstadoSub">--</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-top">
+        <div class="kpi-icon cyan">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>
+        </div>
+      </div>
+      <div class="kpi-label">Média por Estado</div>
+      <div class="kpi-value" id="kpiMedia">--</div>
+      <div class="kpi-sub">UBS por estado</div>
+    </div>
+  </div>
+
+  <!-- Table -->
+  <div class="table-card">
+    <div class="table-header">
+      <h3>Lista de Unidades</h3>
+      <span class="table-count" id="tableCount">-- resultados</span>
+    </div>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th data-sort="NOME">Nome</th>
+            <th data-sort="UF_SIGLA">UF</th>
+            <th data-sort="REGIAO">Região</th>
+            <th data-sort="BAIRRO">Bairro</th>
+            <th data-sort="LOGRADOURO">Endereço</th>
+            <th data-sort="CNES">CNES</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+    <div class="pagination">
+      <button id="prevPage">Anterior</button>
+      <span id="pageInfo">Página 1 de 1</span>
+      <button id="nextPage">Próxima</button>
+    </div>
+  </div>
+
+</div>
+
+<footer>
+  Encontre sua UBS &mdash; Dados do Cadastro Nacional de Estabelecimentos de Saúde (CNES/DATASUS)
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script>
+// --- Constants (display only) ---
+const UF_NAMES = {
+  'AC':'Acre','AL':'Alagoas','AM':'Amazonas','AP':'Amapá','BA':'Bahia',
+  'CE':'Ceará','DF':'Distrito Federal','ES':'Espírito Santo','GO':'Goiás',
+  'MA':'Maranhão','MG':'Minas Gerais','MS':'Mato Grosso do Sul','MT':'Mato Grosso',
+  'PA':'Pará','PB':'Paraíba','PE':'Pernambuco','PI':'Piauí','PR':'Paraná',
+  'RJ':'Rio de Janeiro','RN':'Rio Grande do Norte','RO':'Rondônia','RR':'Roraima',
+  'RS':'Rio Grande do Sul','SC':'Santa Catarina','SE':'Sergipe','SP':'São Paulo','TO':'Tocantins'
+};
+const REGION_COLORS = {
+  'Norte':'#34b77c','Nordeste':'#e8734a','Sudeste':'#4a90d9','Sul':'#8b6cc7','Centro-Oeste':'#2db4c7'
+};
+
+// --- State ---
+let currentPage = 1;
+let currentSort = '';
+let currentOrder = 'asc';
+let map, markerCluster;
+let userMarker = null;
+let isCepMode = false; // true when showing CEP results
+const PAGE_SIZE = 50;
+
+// --- Helpers ---
+
+function getFilterParams() {
+  return {
+    region: document.getElementById('filterRegion').value,
+    uf: document.getElementById('filterUF').value,
+    search: document.getElementById('searchInput').value.trim()
+  };
+}
+
+function buildQS(params) {
+  const p = { ...params, page: currentPage, limit: PAGE_SIZE };
+  if (currentSort) { p.sort = currentSort; p.order = currentOrder; }
+  return new URLSearchParams(p).toString();
+}
+
+// --- API Calls ---
+
+async function refresh() {
+  isCepMode = false;
+  const params = getFilterParams();
+
+  const [unitsRes, markersRes] = await Promise.all([
+    fetch(`/api/units?${buildQS(params)}`).then(r => r.json()),
+    fetch(`/api/markers?${new URLSearchParams(params)}`).then(r => r.json())
+  ]);
+
+  renderKPIs(unitsRes.kpis);
+  renderTable(unitsRes.rows, unitsRes.total, unitsRes.page, unitsRes.totalPages);
+  renderMap(markersRes);
+}
+
+// --- Render Functions ---
+
+function renderKPIs(kpis) {
+  document.getElementById('kpiTotal').textContent = kpis.total.toLocaleString('pt-BR');
+  document.getElementById('kpiEstados').textContent = kpis.estados;
+  document.getElementById('kpiMunicipios').textContent = kpis.municipios.toLocaleString('pt-BR');
+  document.getElementById('kpiTopEstado').textContent = kpis.topEstado || '--';
+  document.getElementById('kpiTopEstadoSub').textContent =
+    kpis.topEstadoCount ? `${kpis.topEstadoCount.toLocaleString('pt-BR')} unidades` : '--';
+  document.getElementById('kpiMedia').textContent =
+    kpis.mediaPorEstado ? kpis.mediaPorEstado.toLocaleString('pt-BR') : '--';
+  document.getElementById('totalBadge').textContent = `${kpis.total.toLocaleString('pt-BR')} UBS`;
+}
+
+function renderTable(rows, total, page, totalPages) {
+  const tbody = document.getElementById('tableBody');
+  tbody.innerHTML = rows.map(d => {
+    const regionClass = d.REGIAO ? `region-${d.REGIAO.toLowerCase()}` : '';
+    const distLine = d.distLabel
+      ? `<br><span style="color:var(--accent);font-size:11px">${d.distLabel}</span>`
+      : '';
+    return `<tr>
+      <td class="td-name">${d.NOME}${distLine}</td>
+      <td><span class="td-uf">${d.UF_SIGLA}</span></td>
+      <td><span class="region-tag ${regionClass}">${d.REGIAO}</span></td>
+      <td>${d.BAIRRO}</td>
+      <td>${d.LOGRADOURO}</td>
+      <td style="color:var(--text-muted);font-family:monospace;font-size:12px">${d.CNES}</td>
+    </tr>`;
+  }).join('');
+
+  document.getElementById('tableCount').textContent = `${total.toLocaleString('pt-BR')} resultados`;
+  document.getElementById('pageInfo').textContent = `Página ${page} de ${totalPages}`;
+  document.getElementById('prevPage').disabled = page <= 1;
+  document.getElementById('nextPage').disabled = page >= totalPages;
+}
+
+function renderMap(markers) {
+  if (!map) {
+    map = L.map('map', { zoomControl: true }).setView([-14.5, -51], 4);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; OpenStreetMap &copy; CARTO',
+      maxZoom: 19
+    }).addTo(map);
+  }
+
+  if (markerCluster) map.removeLayer(markerCluster);
+
+  markerCluster = L.markerClusterGroup({
+    chunkedLoading: true,
+    chunkInterval: 100,
+    maxClusterRadius: 50,
+    spiderfyOnMaxZoom: true,
+    showCoverageOnHover: false,
+    disableClusteringAtZoom: 15
+  });
+
+  const leafletMarkers = [];
+  markers.forEach(d => {
+    if (d.LAT && d.LNG && d.LAT !== 0 && d.LNG !== 0) {
+      const marker = L.circleMarker([d.LAT, d.LNG], {
+        radius: 6,
+        fillColor: REGION_COLORS[d.REGIAO] || '#e8734a',
+        color: '#fff',
+        weight: 1.5,
+        opacity: 1,
+        fillOpacity: 0.8
+      });
+      const distLine = d.distLabel
+        ? `<span style="color:var(--accent);font-weight:600">Distância: ${d.distLabel}</span><br>`
+        : '';
+      marker.bindPopup(
+        `<strong>${d.NOME}</strong><br>` +
+        distLine +
+        `${d.LOGRADOURO}, ${d.BAIRRO}<br>` +
+        `<span style="color:var(--text-secondary)">${d.UF_SIGLA} - ${d.UF_NOME || ''}</span><br>` +
+        `<span style="color:var(--text-muted)">CNES: ${d.CNES}</span>`
+      );
+      leafletMarkers.push(marker);
+    }
+  });
+
+  markerCluster.addLayers(leafletMarkers);
+  map.addLayer(markerCluster);
+  document.getElementById('mapCount').textContent =
+    `${leafletMarkers.length.toLocaleString('pt-BR')} unidades no mapa`;
+}
+
+function clearUserMarker() {
+  if (userMarker) { map.removeLayer(userMarker); userMarker = null; }
+}
+
+// Compute KPIs locally for small CEP result sets
+function computeLocalKPIs(data) {
+  const total = data.length;
+  const estados = new Set(data.map(d => d.UF_SIGLA));
+  const municipios = new Set(data.map(d => d.IBGE));
+  const byState = {};
+  data.forEach(d => { byState[d.UF_SIGLA] = (byState[d.UF_SIGLA] || 0) + 1; });
+  const topEntry = Object.entries(byState).sort((a, b) => b[1] - a[1])[0];
+  return {
+    total,
+    estados: estados.size,
+    municipios: municipios.size,
+    topEstado: topEntry ? topEntry[0] : null,
+    topEstadoCount: topEntry ? topEntry[1] : 0,
+    mediaPorEstado: estados.size ? Math.round(total / estados.size) : 0
+  };
+}
+
+// --- CEP Search ---
+const cepInput = document.getElementById('cepInput');
+const cepStatus = document.getElementById('cepStatus');
+let cepTimeout;
+
+cepInput.addEventListener('input', function() {
+  let v = this.value.replace(/\D/g, '');
+  if (v.length > 5) v = v.slice(0, 5) + '-' + v.slice(5, 8);
+  this.value = v;
+
+  clearTimeout(cepTimeout);
+  const clean = v.replace(/\D/g, '');
+  if (clean.length === 8) {
+    cepStatus.textContent = 'Buscando...';
+    cepStatus.className = 'cep-status-inline loading';
+    cepTimeout = setTimeout(() => searchCEP(clean), 400);
+  } else {
+    cepStatus.textContent = '';
+    cepStatus.className = 'cep-status-inline';
+  }
+});
+
+async function searchCEP(cep) {
+  try {
+    const res = await fetch(`/api/cep/${cep}`);
+    const data = await res.json();
+
+    if (data.error) {
+      cepStatus.textContent = data.error;
+      cepStatus.className = 'cep-status-inline error';
+      return;
+    }
+
+    isCepMode = true;
+    const nearest = data.nearest;
+
+    if (data.location) {
+      cepStatus.textContent = data.location.label;
+      cepStatus.className = 'cep-status-inline';
+
+      // Add user location marker
+      clearUserMarker();
+      const userIcon = L.divIcon({
+        className: 'user-location-marker',
+        html: '<div class="user-pin"><svg width="20" height="20" viewBox="0 0 24 24" fill="var(--accent)" stroke="#fff" stroke-width="2"><circle cx="12" cy="12" r="8"/></svg></div>',
+        iconSize: [20, 20],
+        iconAnchor: [10, 10]
+      });
+      userMarker = L.marker([data.location.lat, data.location.lng], {
+        icon: userIcon, zIndexOffset: 1000
+      }).bindPopup(`<strong>Sua localização</strong><br>${data.location.label}`).addTo(map);
+    }
+
+    // Render with CEP results
+    const kpis = computeLocalKPIs(nearest);
+    renderKPIs(kpis);
+    renderTable(nearest.slice(0, PAGE_SIZE), nearest.length, 1,
+      Math.max(1, Math.ceil(nearest.length / PAGE_SIZE)));
+    renderMap(nearest.filter(d => d.LAT && d.LNG));
+
+    // Zoom to fit
+    if (data.location && nearest.length > 0) {
+      const allPoints = [
+        [data.location.lat, data.location.lng],
+        ...nearest.filter(d => d.LAT && d.LNG).map(d => [d.LAT, d.LNG])
+      ];
+      map.fitBounds(L.latLngBounds(allPoints), { padding: [50, 50], maxZoom: 15 });
+    }
+  } catch {
+    cepStatus.textContent = 'Erro na busca';
+    cepStatus.className = 'cep-status-inline error';
+  }
+}
+
+// --- Events ---
+
+document.getElementById('filterRegion').addEventListener('change', () => {
+  document.getElementById('filterUF').value = '';
+  currentPage = 1;
+  clearUserMarker();
+  refresh();
+});
+
+document.getElementById('filterUF').addEventListener('change', () => {
+  currentPage = 1;
+  clearUserMarker();
+  refresh();
+});
+
+let searchTimeout;
+document.getElementById('searchInput').addEventListener('input', () => {
+  clearTimeout(searchTimeout);
+  searchTimeout = setTimeout(() => {
+    currentPage = 1;
+    clearUserMarker();
+    refresh();
+  }, 300);
+});
+
+document.getElementById('btnReset').addEventListener('click', () => {
+  document.getElementById('filterRegion').value = '';
+  document.getElementById('filterUF').value = '';
+  document.getElementById('searchInput').value = '';
+  document.getElementById('cepInput').value = '';
+  cepStatus.textContent = '';
+  cepStatus.className = 'cep-status-inline';
+  currentPage = 1;
+  currentSort = '';
+  currentOrder = 'asc';
+  isCepMode = false;
+  clearUserMarker();
+  refresh().then(() => {
+    map.setView([-14.5, -51], 4);
+  });
+});
+
+document.getElementById('prevPage').addEventListener('click', () => {
+  if (currentPage > 1) {
+    currentPage--;
+    if (isCepMode) return; // CEP results are small, no server pagination needed
+    // Only re-fetch table (map stays)
+    const params = getFilterParams();
+    fetch(`/api/units?${buildQS(params)}`).then(r => r.json()).then(data => {
+      renderTable(data.rows, data.total, data.page, data.totalPages);
+    });
+  }
+});
+
+document.getElementById('nextPage').addEventListener('click', () => {
+  currentPage++;
+  if (isCepMode) return;
+  const params = getFilterParams();
+  fetch(`/api/units?${buildQS(params)}`).then(r => r.json()).then(data => {
+    renderTable(data.rows, data.total, data.page, data.totalPages);
+  });
+});
+
+// Sort by column
+document.querySelectorAll('th[data-sort]').forEach(th => {
+  th.addEventListener('click', () => {
+    const key = th.dataset.sort;
+    if (currentSort === key) {
+      currentOrder = currentOrder === 'asc' ? 'desc' : 'asc';
+    } else {
+      currentSort = key;
+      currentOrder = 'asc';
+    }
+    currentPage = 1;
+    if (isCepMode) return; // CEP results are small, sort locally if needed
+    const params = getFilterParams();
+    fetch(`/api/units?${buildQS(params)}`).then(r => r.json()).then(data => {
+      renderTable(data.rows, data.total, data.page, data.totalPages);
+    });
+  });
+});
+
+// --- Init ---
+fetch('/api/filters')
+  .then(r => r.json())
+  .then(data => {
+    const ufSelect = document.getElementById('filterUF');
+    data.ufs.forEach(uf => {
+      const opt = document.createElement('option');
+      opt.value = uf;
+      opt.textContent = `${uf} - ${UF_NAMES[uf] || uf}`;
+      ufSelect.appendChild(opt);
+    });
+    return refresh();
+  })
+  .then(() => {
+    document.getElementById('loading').classList.add('hidden');
+  })
+  .catch(err => {
+    document.querySelector('.loading-text').textContent = 'Erro ao carregar dados: ' + err.message;
+  });
+</script>
+</body>
+</html>
